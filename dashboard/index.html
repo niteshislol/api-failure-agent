@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SysOps NOC | Agent Interface</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+/* =========================================================
+   SysOps NOC — Cyberpunk Glassmorphism Dashboard
+   Single-file. Drop your FastAPI backend in via API_BASE.
+   ========================================================= */
+:root{
+  --bg:#0d1117;
+  --bg-2:#0a0d12;
+  --card:#161b22;
+  --card-2:#1c2230;
+  --border:#30363d;
+  --border-soft:#21262d;
+  --text:#e6edf3;
+  --muted:#8b949e;
+  --green:#3fb950;
+  --red:#f85149;
+  --amber:#d29922;
+  --cyan:#58a6ff;
+  --magenta:#bc8cff;
+  --mono:'JetBrains Mono', 'Fira Code', Courier, monospace;
+  --sans:'Inter', system-ui, sans-serif;
+  --glow-green:0 0 12px rgba(63,185,80,.55), 0 0 32px rgba(63,185,80,.15);
+  --glow-red:0 0 12px rgba(248,81,73,.6), 0 0 32px rgba(248,81,73,.18);
+  --glow-amber:0 0 12px rgba(210,153,34,.55), 0 0 32px rgba(210,153,34,.15);
+  --glow-cyan:0 0 14px rgba(88,166,255,.45), 0 0 36px rgba(88,166,255,.12);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh}
+body{
+  background:
+    radial-gradient(1200px 600px at 12% -10%, rgba(88,166,255,.08), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(188,140,255,.07), transparent 55%),
+    radial-gradient(800px 600px at 50% 110%, rgba(63,185,80,.05), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+  overflow-x:hidden;
+}
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:1;
+  background:repeating-linear-gradient(to bottom, rgba(255,255,255,.012) 0 1px, transparent 1px 3px);
+  mix-blend-mode:overlay;
+}
+.app{position:relative;z-index:2;padding:20px 28px 60px;max-width:1680px;margin:0 auto}
+
+/* ---------- Header ---------- */
+.header{
+  display:flex;align-items:center;justify-content:space-between;gap:24px;
+  padding:14px 22px;border:1px solid var(--border);border-radius:14px;
+  background:linear-gradient(180deg, rgba(28,34,48,.85), rgba(22,27,34,.6));
+  backdrop-filter: blur(10px);
+  box-shadow: var(--glow-cyan), inset 0 1px 0 rgba(255,255,255,.04);
+}
+.brand{display:flex;align-items:center;gap:14px}
+.brand .logo{
+  width:34px;height:34px;border-radius:8px;
+  background:linear-gradient(135deg,#58a6ff,#bc8cff);
+  display:grid;place-items:center;font-family:var(--mono);font-weight:700;color:#0d1117;
+  box-shadow:var(--glow-cyan);
+}
+.brand h1{font-size:15px;letter-spacing:.14em;text-transform:uppercase;margin:0;font-weight:600}
+.brand h1 .sep{color:var(--muted);margin:0 8px}
+.brand h1 .accent{color:var(--cyan)}
+.brand .sub{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:2px;letter-spacing:.1em}
+.clock{
+  font-family:var(--mono);font-size:14px;letter-spacing:.12em;color:var(--text);
+  padding:8px 14px;border:1px solid var(--border);border-radius:8px;background:rgba(13,17,23,.6);
+}
+.clock .label{color:var(--muted);margin-right:8px;font-size:11px}
+.status-badge{
+  display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;letter-spacing:.18em;
+  padding:8px 14px;border-radius:999px;border:1px solid rgba(63,185,80,.5);
+  background:rgba(63,185,80,.08);color:var(--green);box-shadow:var(--glow-green);
+  transition:all .3s;
+}
+.status-badge.offline{color:var(--red);border-color:rgba(248,81,73,.5);background:rgba(248,81,73,.08);box-shadow:var(--glow-red)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 1.4s ease-in-out infinite}
+.status-badge.offline .dot{background:var(--red);box-shadow:0 0 8px var(--red)}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.85)}}
+
+/* ---------- Section titles ---------- */
+.section-title{
+  display:flex;align-items:center;gap:10px;margin:24px 4px 12px;
+  font-family:var(--mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);
+}
+.section-title::before{content:"//";color:var(--cyan)}
+.section-title .bar{flex:1;height:1px;background:linear-gradient(to right, var(--border), transparent)}
+
+/* ---------- Panel base ---------- */
+.panel{
+  background:linear-gradient(180deg, rgba(28,34,48,.7), rgba(22,27,34,.55));
+  border:1px solid var(--border);border-radius:14px;padding:18px;
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.03);
+  position:relative;overflow:hidden;
+}
+.panel::after{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:14px;
+  background:linear-gradient(120deg, rgba(88,166,255,.05), transparent 30%);
+}
+
+/* ---------- Controls ---------- */
+.controls{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.btn{
+  position:relative;cursor:pointer;border:1px solid;border-radius:10px;
+  padding:14px 16px;font-family:var(--mono);font-size:12px;letter-spacing:.14em;
+  text-transform:uppercase;font-weight:600;text-align:left;
+  background:rgba(13,17,23,.6);color:var(--text);
+  display:flex;flex-direction:column;gap:6px;
+  transition:transform .12s ease, box-shadow .25s ease, background .25s;
+  overflow:hidden;
+}
+.btn .tag{font-size:10px;letter-spacing:.22em;opacity:.7}
+.btn .lbl{font-size:13px}
+.btn::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:currentColor;opacity:.7;
+}
+.btn.danger{color:var(--red);border-color:rgba(248,81,73,.45);background:linear-gradient(180deg, rgba(248,81,73,.12), rgba(248,81,73,.04))}
+.btn.danger:hover{box-shadow:var(--glow-red);background:linear-gradient(180deg, rgba(248,81,73,.22), rgba(248,81,73,.08))}
+.btn.success{color:var(--green);border-color:rgba(63,185,80,.45);background:linear-gradient(180deg, rgba(63,185,80,.12), rgba(63,185,80,.04))}
+.btn.success:hover{box-shadow:var(--glow-green);background:linear-gradient(180deg, rgba(63,185,80,.22), rgba(63,185,80,.08))}
+.btn:active{transform:translateY(1px) scale(.99);box-shadow:inset 0 2px 8px rgba(0,0,0,.6)}
+.btn .kbd{position:absolute;top:8px;right:10px;font-size:9px;color:var(--muted);letter-spacing:.1em;border:1px solid var(--border);padding:1px 6px;border-radius:4px;background:rgba(0,0,0,.3)}
+
+/* ---------- Stats Row ---------- */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.stat{padding:18px}
+.stat .k{font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
+.stat .v{font-family:var(--mono);font-size:34px;font-weight:700;margin-top:8px;letter-spacing:.04em}
+.stat.v-cyan .v{color:var(--cyan);text-shadow:0 0 16px rgba(88,166,255,.45)}
+.stat.v-green .v{color:var(--green);text-shadow:0 0 16px rgba(63,185,80,.4)}
+.stat.v-amber .v{color:var(--amber);text-shadow:0 0 16px rgba(210,153,34,.4)}
+.stat.v-magenta .v{color:var(--magenta);text-shadow:0 0 16px rgba(188,140,255,.45)}
+.stat .sub{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:6px;letter-spacing:.1em}
+
+/* ---------- Endpoints ---------- */
+.endpoints{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.ep{padding:16px;border-left:4px solid var(--border);transition:all .3s}
+.ep .name{font-family:var(--mono);font-weight:700;font-size:14px;letter-spacing:.05em;display:flex;align-items:center;gap:8px}
+.ep .name .pill{font-size:9px;letter-spacing:.2em;padding:2px 6px;border-radius:4px;border:1px solid var(--border);color:var(--muted);text-transform:uppercase}
+.ep .row{display:flex;justify-content:space-between;margin-top:14px;font-family:var(--mono);font-size:12px}
+.ep .row .lab{color:var(--muted);letter-spacing:.12em;text-transform:uppercase;font-size:10px}
+.ep .row .val{font-weight:700;font-size:15px}
+.ep.s-ok{border-left-color:var(--green);box-shadow:inset 4px 0 18px -8px rgba(63,185,80,.5)}
+.ep.s-warn{border-left-color:var(--amber);box-shadow:inset 4px 0 18px -8px rgba(210,153,34,.55)}
+.ep.s-crit{border-left-color:var(--red);box-shadow:inset 4px 0 22px -6px rgba(248,81,73,.65), var(--glow-red);animation:critPulse 2s ease-in-out infinite}
+@keyframes critPulse{0%,100%{box-shadow:inset 4px 0 22px -6px rgba(248,81,73,.55), 0 0 0 rgba(248,81,73,0)}50%{box-shadow:inset 4px 0 26px -4px rgba(248,81,73,.85), 0 0 18px rgba(248,81,73,.35)}}
+.ep.s-ok .name .pill{color:var(--green);border-color:rgba(63,185,80,.4)}
+.ep.s-warn .name .pill{color:var(--amber);border-color:rgba(210,153,34,.4)}
+.ep.s-crit .name .pill{color:var(--red);border-color:rgba(248,81,73,.4)}
+
+/* ---------- Main split ---------- */
+.split{display:grid;grid-template-columns:6fr 4fr;gap:14px}
+.chart-wrap{padding:18px;height:420px;display:flex;flex-direction:column}
+.chart-wrap h3, .terminal h3{margin:0 0 12px;font-family:var(--mono);font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:10px}
+.chart-wrap h3 .live{color:var(--cyan)}
+.chart-box{flex:1;position:relative}
+
+/* ---------- Terminal ---------- */
+.terminal{padding:0;height:420px;display:flex;flex-direction:column;background:#000;border:1px solid #1d2433;box-shadow:inset 0 0 60px rgba(63,185,80,.06), var(--glow-cyan)}
+.terminal-header{padding:12px 16px;border-bottom:1px solid #1d2433;display:flex;align-items:center;gap:10px;background:linear-gradient(180deg,#0b1116,#000)}
+.terminal-header h3{margin:0;color:var(--green);text-shadow:0 0 8px rgba(63,185,80,.6)}
+.term-dots{display:flex;gap:6px;margin-right:6px}
+.term-dots span{width:9px;height:9px;border-radius:50%}
+.term-dots span:nth-child(1){background:#f85149}
+.term-dots span:nth-child(2){background:#d29922}
+.term-dots span:nth-child(3){background:#3fb950}
+.terminal-body{
+  flex:1;overflow:hidden auto;padding:14px 18px;font-family:var(--mono);font-size:12.5px;line-height:1.65;
+  color:#3fb950;text-shadow:0 0 6px rgba(63,185,80,.35);
+  background:
+    radial-gradient(ellipse at center, rgba(63,185,80,.03), transparent 70%),
+    #000;
+}
+.terminal-body::-webkit-scrollbar{width:6px}
+.terminal-body::-webkit-scrollbar-thumb{background:#1d2433;border-radius:3px}
+.term-line{white-space:pre-wrap;word-break:break-word}
+.term-line .prompt{color:#58a6ff;text-shadow:0 0 6px rgba(88,166,255,.5)}
+.term-line.warn{color:var(--amber);text-shadow:0 0 6px rgba(210,153,34,.5)}
+.term-line.err{color:var(--red);text-shadow:0 0 6px rgba(248,81,73,.5)}
+.term-line.info{color:#8ddc7c}
+.cursor{display:inline-block;width:9px;height:14px;background:#3fb950;box-shadow:0 0 8px #3fb950;vertical-align:-2px;margin-left:2px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* ---------- Incidents ---------- */
+.incidents{display:flex;flex-direction:column;gap:12px}
+.incident{
+  border:1px solid var(--border);border-left-width:4px;border-radius:12px;padding:16px 18px;
+  background:linear-gradient(180deg, rgba(28,34,48,.7), rgba(22,27,34,.5));
+  animation:slideIn .35s ease-out;
+  backdrop-filter: blur(6px);
+}
+@keyframes slideIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+.incident.sev-CRITICAL{border-left-color:var(--red);box-shadow:0 0 0 1px rgba(248,81,73,.15), 0 0 24px -8px rgba(248,81,73,.45)}
+.incident.sev-WARNING{border-left-color:var(--amber);box-shadow:0 0 0 1px rgba(210,153,34,.12), 0 0 24px -8px rgba(210,153,34,.4)}
+.incident.sev-INFO{border-left-color:var(--cyan)}
+.incident .head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.incident .head .title{font-family:var(--mono);font-size:13px;font-weight:700;letter-spacing:.06em;display:flex;align-items:center;gap:10px}
+.sev-tag{font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:4px;letter-spacing:.2em;font-weight:700}
+.sev-CRITICAL .sev-tag{background:rgba(248,81,73,.15);color:var(--red);border:1px solid rgba(248,81,73,.4)}
+.sev-WARNING .sev-tag{background:rgba(210,153,34,.15);color:var(--amber);border:1px solid rgba(210,153,34,.4)}
+.sev-INFO .sev-tag{background:rgba(88,166,255,.12);color:var(--cyan);border:1px solid rgba(88,166,255,.35)}
+.incident .ts{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.1em}
+.incident .targets{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{font-family:var(--mono);font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:999px;color:var(--text);background:rgba(13,17,23,.6)}
+.incident .syn{margin:10px 0 8px;color:#c9d1d9;font-size:13.5px;line-height:1.55}
+.incident .remed{margin:6px 0 0 0;padding-left:18px;color:#c9d1d9;font-size:13px;line-height:1.6}
+.incident .remed li{margin-bottom:3px}
+.incident .remed-label{font-family:var(--mono);font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin-top:10px;display:block}
+
+/* ---------- Footer / responsiveness ---------- */
+.footer{margin-top:30px;font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center;letter-spacing:.2em}
+@media (max-width:1280px){
+  .controls,.stats,.endpoints{grid-template-columns:repeat(2,1fr)}
+  .split{grid-template-columns:1fr}
+  .terminal,.chart-wrap{height:380px}
+}
+.toast{
+  position:fixed;bottom:24px;right:24px;z-index:50;
+  padding:12px 18px;border-radius:10px;font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:rgba(13,17,23,.95);border:1px solid var(--border);
+  transform:translateY(10px);opacity:0;transition:all .25s;
+  box-shadow:var(--glow-cyan);
+}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.err{border-color:rgba(235, 29, 19, 0.5);color:var(--red);box-shadow:var(--glow-red)}
+.toast.ok{border-color:rgba(21, 160, 40, 0.5);color:var(--green);box-shadow:var(--glow-green)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ============== HEADER ============== -->
+  <header class="header">
+    <div class="brand">
+      <div class="logo">Σ</div>
+      <div>
+        <h1>SysOps NOC<span class="sep">|</span><span class="accent">Agent Interface</span></h1>
+        <div class="sub">v1.0.0 · agentic-failure-detection · region:us-east-1</div>
+      </div>
+    </div>
+    <div class="clock"><span class="label">LOCAL</span><span id="clock">--:--:--</span></div>
+    <div id="statusBadge" class="status-badge">
+      <span class="dot"></span><span id="statusText">ONLINE</span>
+    </div>
+  </header>
+
+  <!-- ============== CONTROLS ============== -->
+  <div class="section-title">Manual Injection Control Panel<span class="bar"></span></div>
+  <div class="panel">
+    <div class="controls">
+      <button class="btn danger" data-action="inject" data-target="users_500">
+        <span class="tag">// override</span>
+        <span class="lbl">Force /users 500 Error</span>
+        <span class="kbd">⌃1</span>
+      </button>
+      <button class="btn danger" data-action="inject" data-target="payments_latency">
+        <span class="tag">// override</span>
+        <span class="lbl">Force /payments Latency</span>
+        <span class="kbd">⌃2</span>
+      </button>
+      <button class="btn danger" data-action="inject" data-target="orders_timeout">
+        <span class="tag">// override</span>
+        <span class="lbl">Force /orders Timeout</span>
+        <span class="kbd">⌃3</span>
+      </button>
+      <button class="btn success" data-action="remediate">
+        <span class="tag">// recovery</span>
+        <span class="lbl">Run Auto-Remediation (Restart)</span>
+        <span class="kbd">⌃R</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ============== STATS ============== -->
+  <div class="section-title">Global Telemetry<span class="bar"></span></div>
+  <div class="stats">
+    <div class="panel stat v-magenta"><div class="k">Total Incidents</div><div class="v" id="m-incidents">0</div><div class="sub">all-time</div></div>
+    <div class="panel stat v-cyan"><div class="k">Monitored Endpoints</div><div class="v" id="m-endpoints">4</div><div class="sub">microservices</div></div>
+    <div class="panel stat v-amber"><div class="k">Global Latency AVG</div><div class="v" id="m-latency">0ms</div><div class="sub">rolling 60s</div></div>
+    <div class="panel stat v-green"><div class="k">Agent Uptime</div><div class="v" id="m-uptime">0s</div><div class="sub">since boot</div></div>
+  </div>
+
+  <!-- ============== ENDPOINTS ============== -->
+  <div class="section-title">Endpoint Health Grid<span class="bar"></span></div>
+  <div class="endpoints" id="endpoints"></div>
+
+  <!-- ============== MAIN SPLIT ============== -->
+  <div class="section-title">Real-Time Telemetry &amp; Agent Reasoning<span class="bar"></span></div>
+  <div class="split">
+    <div class="panel chart-wrap">
+      <h3><span class="live">●</span> Latency · last 60s · all endpoints</h3>
+      <div class="chart-box"><canvas id="latencyChart"></canvas></div>
+    </div>
+    <div class="panel terminal">
+      <div class="terminal-header">
+        <div class="term-dots"><span></span><span></span><span></span></div>
+        <h3>AI Reasoning Stream <span style="color:var(--cyan)">[ACTIVE]</span></h3>
+      </div>
+      <div class="terminal-body" id="terminal"></div>
+    </div>
+  </div>
+
+  <!-- ============== INCIDENTS ============== -->
+  <div class="section-title">Incident Runbooks &middot; RCA Log<span class="bar"></span></div>
+  <div class="incidents" id="incidents"></div>
+
+  <div class="footer">SYSOPS_NOC // © 2026 // OPERATIONAL</div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const API_BASE = '';
+const MOCK_API = '';
+const POLL_MS  = 2000;
+const ENDPOINTS = ['/health','/users','/payments','/orders'];
+const COLORS    = { '/health':'#3fb950', '/users':'#58a6ff', '/payments':'#bc8cff', '/orders':'#d29922' };
+
+/* ---------- UTILITIES ---------- */
+const $ = (s)=>document.querySelector(s);
+const fmt = (n)=> typeof n==='number' ? n.toLocaleString() : n;
+function toast(msg, kind=''){ const t=$('#toast'); t.textContent=msg; t.className='toast show '+kind; clearTimeout(t._x); t._x=setTimeout(()=>t.className='toast '+kind,2400); }
+function setOnline(on){ const b=$('#statusBadge'); b.classList.toggle('offline',!on); $('#statusText').textContent= on?'ONLINE':'OFFLINE'; }
+
+/* ---------- CLOCK ---------- */
+setInterval(()=>{ const d=new Date(); $('#clock').textContent = d.toLocaleTimeString('en-IN', { hour12: false }); },1000);
+
+/* ---------- ENDPOINT CARDS ---------- */
+function renderEndpoints(eps){
+  const wrap=$('#endpoints');
+  wrap.innerHTML = eps.map(e=>{
+    const stateClass = e.status==='crit'?'s-crit':e.status==='warn'?'s-warn':'s-ok';
+    const stateLabel = e.status==='crit'?'CRIT':e.status==='warn'?'WARN':'OK';
+    return `
+      <div class="panel ep ${stateClass}">
+        <div class="name"><span style="color:${COLORS[e.name]||'#fff'}">${e.name}</span> <span class="pill">${stateLabel}</span></div>
+        <div class="row"><span class="lab">Error Rate</span><span class="val" style="color:${e.error_rate>=60?'var(--red)':e.error_rate>=25?'var(--amber)':'var(--green)'}">${e.error_rate.toFixed(1)}%</span></div>
+        <div class="row"><span class="lab">Latency</span><span class="val" style="color:var(--cyan)">${Math.round(e.latency_ms)}ms</span></div>
+      </div>`;
+  }).join('');
+}
+
+/* ---------- STATS ---------- */
+function renderStats(s, avgLat){
+  $('#m-incidents').textContent = fmt(s.total_incidents || 0);
+  $('#m-endpoints').textContent = 4;
+  $('#m-latency').textContent = Math.round(avgLat)+'ms';
+  $('#m-uptime').textContent = formatUptime(s.uptime_seconds);
+}
+function formatUptime(s){
+  s=Math.floor(s||0);
+  if(s<60) return s+'s';
+  const m=Math.floor(s/60), sec=s%60;
+  if(m<60) return m+'m '+sec+'s';
+  const h=Math.floor(m/60);
+  return h+'h '+(m%60)+'m';
+}
+
+/* ---------- CHART ---------- */
+const chart = new Chart($('#latencyChart').getContext('2d'),{
+  type:'line',
+  data:{ labels: Array.from({length:60}, (_,i)=> i===59?'now':'-'+(59-i)+'s'),
+    datasets: ENDPOINTS.map(name=>({
+      label:name, data:Array(60).fill(null),
+      borderColor:COLORS[name], backgroundColor:COLORS[name]+'22',
+      tension:.35, borderWidth:2, pointRadius:0, fill:true, spanGaps:true,
+    }))
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, animation:{duration:300},
+    interaction:{mode:'index',intersect:false},
+    plugins:{
+      legend:{labels:{color:'#8b949e', font:{family:"'JetBrains Mono'",size:11}, boxWidth:10, boxHeight:10}},
+      tooltip:{
+        backgroundColor:'rgba(13,17,23,.95)', borderColor:'#30363d', borderWidth:1,
+        titleFont:{family:"'JetBrains Mono'",size:11}, bodyFont:{family:"'JetBrains Mono'",size:12},
+        titleColor:'#58a6ff', bodyColor:'#e6edf3', padding:10, displayColors:true,
+        callbacks:{ label:(c)=> ` ${c.dataset.label}: ${Math.round(c.parsed.y)}ms` }
+      }
+    },
+    scales:{
+      x:{ grid:{color:'rgba(48,54,61,.4)'}, ticks:{color:'#8b949e', font:{family:"'JetBrains Mono'",size:10}, maxTicksLimit:8} },
+      y:{ grid:{color:'rgba(48,54,61,.4)'}, ticks:{color:'#8b949e', font:{family:"'JetBrains Mono'",size:10}, callback:(v)=>v+'ms'}, beginAtZero:true }
+    }
+  }
+});
+function pushChart(eps){
+  eps.forEach(e=>{
+    const ds = chart.data.datasets.find(d=>d.label===e.name);
+    if(!ds) return;
+    ds.data.push(e.latency_ms);
+    if(ds.data.length>60) ds.data.shift();
+  });
+  chart.update('none');
+}
+
+/* ---------- INCIDENTS ---------- */
+function renderIncidents(list){
+  const wrap = $('#incidents');
+  if(!list || list.length === 0){
+      wrap.innerHTML = '<p style="color: var(--muted); font-family: var(--mono); text-align: center; margin-top: 20px;">No incidents recorded.</p>';
+      return;
+  }
+  const sorted = [...list].sort((a,b)=> new Date(b.timestamp) - new Date(a.timestamp));
+  wrap.innerHTML = sorted.map(i=>{
+    const analysis = i.analysis || {};
+    const sev = (analysis.severity || 'medium').toUpperCase();
+    const title = analysis.root_cause || 'ROOT_CAUSE_UNKNOWN';
+    const targets = analysis.affected_endpoints || [];
+    const synopsis = analysis.what_is_happening || 'N/A';
+    const remediation = analysis.recommended_actions || [];
+    
+    // Map severity to match CSS classes
+    let cssSev = sev;
+    if (sev === 'MEDIUM') cssSev = 'WARNING';
+    if (sev === 'HIGH') cssSev = 'CRITICAL';
+    if (sev === 'LOW') cssSev = 'INFO';
+
+    return `
+    <div class="incident sev-${cssSev}">
+      <div class="head">
+        <div class="title"><span class="sev-tag">${sev}</span> ${escapeHtml(title)}</div>
+        <div class="ts">${new Date(i.timestamp).toLocaleString('en-IN', { hour12: false })}</div>
+      </div>
+      <div class="targets">${targets.map(t=>`<span class="chip">${escapeHtml(t)}</span>`).join('')}</div>
+      <p class="syn">${escapeHtml(synopsis)}</p>
+      <span class="remed-label">Remediation Steps</span>
+      <ul class="remed">${remediation.map(r=>`<li>${escapeHtml(r)}</li>`).join('')}</ul>
+    </div>
+  `}).join('');
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+/* ---------- TERMINAL (typewriter SSE) ---------- */
+const termEl = $('#terminal');
+const lineQueue = [];
+let typing = false;
+let currentLine = null;
+function pushTerminal(line, kind=''){ lineQueue.push({text:line, kind}); if(!typing) typeNext(); }
+function typeNext(){
+  if(!lineQueue.length){ typing=false; ensureCursor(); return; }
+  typing=true;
+  const {text, kind} = lineQueue.shift();
+  const div = document.createElement('div');
+  div.className = 'term-line '+kind;
+  const stamp = new Date().toLocaleTimeString('en-IN', { hour12: false });
+  div.innerHTML = `<span class="prompt">[${stamp}]&gt;</span> `;
+  termEl.appendChild(div);
+  if(currentLine) currentLine.querySelector('.cursor')?.remove();
+  currentLine = div;
+  let i=0;
+  const speed = Math.max(8, 22 - Math.floor(text.length/40));
+  (function tick(){
+    if(i<text.length){
+      div.append(text.charAt(i++));
+      termEl.scrollTop = termEl.scrollHeight;
+      setTimeout(tick, speed);
+    } else {
+      ensureCursor();
+      setTimeout(typeNext, 220);
+    }
+  })();
+}
+function ensureCursor(){
+  document.querySelectorAll('.cursor').forEach(c=>c.remove());
+  if(currentLine){ const c=document.createElement('span'); c.className='cursor'; currentLine.appendChild(c); }
+}
+
+/* ---------- DATA LOOP ---------- */
+async function poll(){
+  try{
+    const [statusRes, logsRes, incidentsRes] = await Promise.all([
+        fetch(`${API_BASE}/status`),
+        fetch(`${API_BASE}/logs/recent`),
+        fetch(`${API_BASE}/incidents`)
+    ]);
+
+    if (!statusRes.ok || !logsRes.ok || !incidentsRes.ok) throw 0;
+
+    const status = await statusRes.json();
+    const logs = await logsRes.json();
+    const incidents = await incidentsRes.json();
+
+    setOnline(true);
+    
+    const endpointStats = {
+        '/health': { name: '/health', latencies: [], errors: 0, count: 0 },
+        '/users': { name: '/users', latencies: [], errors: 0, count: 0 },
+        '/payments': { name: '/payments', latencies: [], errors: 0, count: 0 },
+        '/orders': { name: '/orders', latencies: [], errors: 0, count: 0 }
+    };
+
+    let totalLatency = 0;
+    logs.forEach(log => {
+        totalLatency += log.response_time_ms;
+        if (endpointStats[log.endpoint]) {
+            endpointStats[log.endpoint].count++;
+            endpointStats[log.endpoint].latencies.push(log.response_time_ms);
+            if (!log.success) endpointStats[log.endpoint].errors++;
+        }
+    });
+
+    const eps = ENDPOINTS.map(ep => {
+        const stats = endpointStats[ep];
+        const avgLat = stats.count > 0 ? Math.round(stats.latencies.reduce((a,b) => a+b,0) / stats.count) : 0;
+        const errRate = stats.count > 0 ? Math.round((stats.errors / stats.count) * 1000)/10 : 0;
+        
+        let healthClass = 'ok';
+        if (errRate > 25 || avgLat > 2000) healthClass = 'warn';
+        if (errRate > 50 || (stats.count > 0 && avgLat == 0 && errRate == 100)) healthClass = 'crit';
+
+        return {
+            name: ep,
+            error_rate: errRate,
+            latency_ms: avgLat,
+            status: healthClass
+        };
+    });
+
+    const globalAvgLat = logs.length > 0 ? totalLatency / logs.length : 0;
+
+    renderStats(status, globalAvgLat);
+    renderEndpoints(eps);
+    pushChart(eps);
+    renderIncidents(incidents);
+
+  }catch(e){
+    console.error(e);
+    setOnline(false);
+  }
+}
+setInterval(poll, POLL_MS);
+poll();
+
+/* ---------- SSE reasoning (real backend) ---------- */
+let es = null;
+let sseBuffer = "";
+function connectSSE(){
+  try{
+    es = new EventSource(API_BASE+'/stream-analysis');
+    es.onmessage = (m)=> {
+        if(m.data === "[DONE]") {
+            if (sseBuffer.trim().length > 0) {
+                pushTerminal(sseBuffer.trim(), 'info');
+                sseBuffer = "";
+            }
+            pushTerminal('Analysis complete. Executing runbook...', 'warn');
+        } else {
+            sseBuffer += m.data.replace(/<br>/g, '\n');
+            let parts = sseBuffer.split(/([.\n])/);
+            if (parts.length > 2) {
+                for (let i = 0; i < parts.length - 1; i += 2) {
+                    let sentence = parts[i] + (parts[i+1] || '');
+                    if (sentence.trim().length > 0) {
+                        pushTerminal(sentence.trim(), 'info');
+                    }
+                }
+                sseBuffer = parts[parts.length - 1] || ""; 
+            }
+        }
+    };
+    es.onerror = ()=>{ es && es.close(); es=null; setTimeout(connectSSE, 4000); };
+  }catch(_){ setTimeout(connectSSE, 4000); }
+}
+connectSSE();
+
+/* ---------- BUTTON HANDLERS ---------- */
+document.querySelectorAll('.btn').forEach(btn=>{
+  btn.addEventListener('click', async ()=>{
+    const action = btn.dataset.action;
+    const target = btn.dataset.target;
+    if(action==='inject'){
+      try{
+        const url = `${MOCK_API}/inject/${target.split('_')[0]}`;
+        const r = await fetch(url,{method:'POST'});
+        if(!r.ok) throw 0;
+        toast('Injected: '+target,'err');
+        pushTerminal(`anomaly injected on /${target.split('_')[0]}`,'err');
+      }catch(_){
+        toast('Failed to inject: '+target,'err');
+      }
+    } else if(action==='remediate'){
+      try{
+        const url = `${MOCK_API}/restart`;
+        const r = await fetch(url,{method:'POST'});
+        if(!r.ok) throw 0;
+        toast('Remediation dispatched','ok');
+        pushTerminal('remediation initiated — restarting affected services','warn');
+      }catch(_){
+        toast('Failed to remediate','err');
+      }
+    }
+  });
+});
+
+/* ---------- keyboard shortcuts ---------- */
+window.addEventListener('keydown',(e)=>{
+  if(!e.ctrlKey) return;
+  const map = {'1':'users_500','2':'payments_latency','3':'orders_timeout'};
+  if(map[e.key]){ e.preventDefault(); document.querySelector(`[data-target="${map[e.key]}"]`).click(); }
+  if(e.key.toLowerCase()==='r'){ e.preventDefault(); document.querySelector('[data-action="remediate"]').click(); }
+});
+
+/* ---------- seed initial reasoning ---------- */
+pushTerminal('initializing AI reasoning engine …','info');
+pushTerminal('connected to telemetry bus · stream open','info');
+</script>
+</body>
+</html>
